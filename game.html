@@ -185,6 +185,25 @@ body {
   from { opacity:.7; transform:scale(.5); }
   to   { opacity:0; transform:scale(2.5); }
 }
+
+/* ── ARTIST PICKER (in-game) ── */
+.artist-pick-btn {
+  display:flex; align-items:center; gap:10px; width:100%;
+  background:rgba(255,255,255,.05); border:2px solid transparent;
+  border-radius:10px; padding:8px 10px; margin-bottom:7px;
+  cursor:pointer; transition:background .12s, border-color .12s;
+  text-align:left; font-family:inherit;
+}
+.artist-pick-btn:hover { background:rgba(255,255,255,.1); }
+.artist-pick-btn.selected { border-color: var(--ac); background:rgba(255,255,255,.1); }
+.apb-ball {
+  width:28px; height:28px; border-radius:50%; flex-shrink:0;
+  display:flex; align-items:center; justify-content:center;
+  font-size:.7rem; font-weight:900; color:#1a1a2e;
+}
+.apb-info { display:flex; flex-direction:column; }
+.apb-name { font-size:.8rem; font-weight:700; color:#e0e0f0; }
+.apb-desc { font-size:.65rem; color:#8080a0; margin-top:1px; }
 </style>
 </head>
 <body>
@@ -221,8 +240,8 @@ body {
     <!-- Left: Info panel -->
     <div class="left-panel">
       <div class="panel-card">
-        <div class="panel-card-title">아티스트</div>
-        <div id="artistList"></div>
+        <div class="panel-card-title">🎤 아티스트 선택</div>
+        <div id="artistPicker"></div>
       </div>
       <div class="panel-card">
         <div class="panel-card-title">체험 방법</div>
@@ -309,21 +328,31 @@ function getAudio() {
   return audioCtx;
 }
 
-const WAVEFORMS = ['sine','triangle','sawtooth','square'];
+// 아티스트별 음색 정의
+const ARTISTS = [
+  { name:'남자A', color:'#EF4444', desc:'깊은 남성 보이스', wave:'sine',     freqMult:1.0, filter:900  },
+  { name:'여자A', color:'#F97316', desc:'밝은 여성 보이스', wave:'triangle', freqMult:1.5, filter:2200 },
+  { name:'남자B', color:'#EAB308', desc:'힘찬 남성 보이스', wave:'sawtooth', freqMult:1.0, filter:1100 },
+  { name:'여자B', color:'#A78BFA', desc:'부드러운 여성 보이스', wave:'sine', freqMult:1.5, filter:2000 },
+];
+
+let selectedArtist = 0; // 현재 선택된 아티스트 인덱스
 
 function playNote(freq, artistIdx, duration = 0.35, when = 0) {
+  const artist = ARTISTS[artistIdx];
   const ctx = getAudio();
   const t = when > 0 ? when : ctx.currentTime;
+  const actualFreq = freq * artist.freqMult;
 
   const osc = ctx.createOscillator();
   const gain = ctx.createGain();
   const filter = ctx.createBiquadFilter();
 
-  osc.type = WAVEFORMS[artistIdx % WAVEFORMS.length];
-  osc.frequency.setValueAtTime(freq, t);
+  osc.type = artist.wave;
+  osc.frequency.setValueAtTime(actualFreq, t);
 
   filter.type = 'lowpass';
-  filter.frequency.setValueAtTime(1200 + artistIdx * 300, t);
+  filter.frequency.setValueAtTime(artist.filter, t);
 
   gain.gain.setValueAtTime(0, t);
   gain.gain.linearRampToValueAtTime(0.22, t + 0.02);
@@ -372,54 +401,22 @@ const ALL_NOTES = [
 function rowToNote(row) { return ALL_NOTES[7 - row]; }
 function noteToRow(noteIdx) { return 7 - noteIdx; }
 
-const ARTIST_COLORS = ['#FF6B9D','#4EC9DE','#FFD166','#6BCB77'];
-const ARTIST_NAMES  = ['레드', '블루', '옐로우', '그린'];
-
-// Problems: each beat's answer = { noteIdx: 0..7, artistIdx: 0..3 }
+// Problems: 각 비트의 정답 음표 (noteIdx만 — 아티스트는 플레이어가 선택)
 const PROBLEMS = [
   {
     title: '문제 1 — 동요 멜로디',
     bpm: 90,
-    notes: [
-      // E D C D E E E (D) — 메리에게 어린 양이 있었네 첫 마디
-      { noteIdx:4, artistIdx:0 }, // E4
-      { noteIdx:3, artistIdx:1 }, // D4
-      { noteIdx:2, artistIdx:2 }, // C4
-      { noteIdx:3, artistIdx:1 }, // D4
-      { noteIdx:4, artistIdx:0 }, // E4
-      { noteIdx:4, artistIdx:0 }, // E4
-      { noteIdx:4, artistIdx:0 }, // E4
-      { noteIdx:3, artistIdx:1 }, // D4
-    ]
+    notes: [4, 3, 2, 3, 4, 4, 4, 3], // E D C D E E E D
   },
   {
     title: '문제 2 — 상승 멜로디',
     bpm: 100,
-    notes: [
-      { noteIdx:0, artistIdx:2 }, // C4
-      { noteIdx:2, artistIdx:0 }, // E4
-      { noteIdx:4, artistIdx:3 }, // G4
-      { noteIdx:7, artistIdx:1 }, // C5
-      { noteIdx:7, artistIdx:1 }, // C5
-      { noteIdx:4, artistIdx:3 }, // G4
-      { noteIdx:2, artistIdx:0 }, // E4
-      { noteIdx:0, artistIdx:2 }, // C4
-    ]
+    notes: [0, 2, 4, 7, 7, 4, 2, 0], // C E G C* C* G E C
   },
   {
     title: '문제 3 — 생일 축하',
     bpm: 80,
-    notes: [
-      // Happy Birthday (simplified 8 notes)
-      { noteIdx:4, artistIdx:0 }, // G4
-      { noteIdx:4, artistIdx:0 }, // G4
-      { noteIdx:5, artistIdx:1 }, // A4
-      { noteIdx:4, artistIdx:0 }, // G4
-      { noteIdx:7, artistIdx:2 }, // C5
-      { noteIdx:6, artistIdx:3 }, // B4
-      { noteIdx:4, artistIdx:0 }, // G4
-      { noteIdx:4, artistIdx:0 }, // G4
-    ]
+    notes: [4, 4, 5, 4, 7, 6, 4, 4], // G G A G C* B G G
   },
 ];
 
@@ -494,12 +491,12 @@ function onCanvasClick(e) {
   const { col, row } = canvasToCell(e);
   if (col === null) return;
 
-  const wasPlaced = playerGrid[col][row];
-  playerGrid[col][row] = !wasPlaced;
+  const wasPlaced = playerGrid[col][row] !== -1;
+  playerGrid[col][row] = wasPlaced ? -1 : selectedArtist;
 
   if (!wasPlaced) {
-    // Layer A: immediate sound
-    playNote(rowToNote(row).freq, problem.notes[col]?.artistIdx ?? 0, 0.3);
+    // Layer A: immediate sound — 선택된 아티스트 음색으로
+    playNote(rowToNote(row).freq, selectedArtist, 0.3);
   }
 
   if (gamePhase === 'idle') {
@@ -562,16 +559,16 @@ function render() {
   // ── Hint: problem melody (ghost)
   if (hintVisible || showHintOverride) {
     for (let c = 0; c < BEATS; c++) {
-      const ans = problem.notes[c];
-      if (!ans || confirmed[c]) continue;
+      const noteIdx = problem.notes[c];
+      if (noteIdx == null || confirmed[c]) continue;
       const x = LEFT_MARGIN + c * CELL_W + CELL_W / 2;
-      const r = noteToRow(ans.noteIdx);
+      const r = noteToRow(noteIdx);
       const y = TOP_MARGIN + r * CELL_H + CELL_H / 2;
       ctx2d.save();
       ctx2d.globalAlpha = 0.25;
       ctx2d.beginPath();
       ctx2d.arc(x, y, 14, 0, Math.PI * 2);
-      ctx2d.fillStyle = ARTIST_COLORS[ans.artistIdx];
+      ctx2d.fillStyle = ARTISTS[selectedArtist].color;
       ctx2d.fill();
       ctx2d.restore();
     }
@@ -580,8 +577,7 @@ function render() {
   // ── Confirmed cells (green glow)
   for (let c = 0; c < BEATS; c++) {
     if (!confirmed[c]) continue;
-    const ans = problem.notes[c];
-    const r = noteToRow(ans.noteIdx);
+    const r = noteToRow(problem.notes[c]);
     const cx = LEFT_MARGIN + c * CELL_W;
     const cy = TOP_MARGIN + r * CELL_H;
     ctx2d.fillStyle = 'rgba(52,211,153,.15)';
@@ -613,12 +609,12 @@ function render() {
   // ── Player balls
   for (let c = 0; c < BEATS; c++) {
     for (let r = 0; r < ROWS_N; r++) {
-      if (!playerGrid[c][r]) continue;
+      if (playerGrid[c][r] === -1) continue;
       const x = LEFT_MARGIN + c * CELL_W + CELL_W / 2;
       const y = TOP_MARGIN + r * CELL_H + CELL_H / 2;
-      const artistIdx = problem.notes[c]?.artistIdx ?? 0;
-      const color = ARTIST_COLORS[artistIdx];
-      const isConf = confirmed[c] && noteToRow(problem.notes[c].noteIdx) === r;
+      const artistIdx = playerGrid[c][r];
+      const color = ARTISTS[artistIdx].color;
+      const isConf = confirmed[c] && noteToRow(problem.notes[c]) === r;
 
       // Glow
       const grd = ctx2d.createRadialGradient(x, y, 2, x, y, 20);
@@ -648,19 +644,18 @@ function render() {
         ctx2d.stroke();
       }
 
-      // Artist initial
+      // Artist label
       ctx2d.fillStyle = '#1a1a2e';
-      ctx2d.font = 'bold 10px "Segoe UI",sans-serif';
+      ctx2d.font = 'bold 9px "Segoe UI",sans-serif';
       ctx2d.textAlign = 'center';
-      ctx2d.fillText(ARTIST_NAMES[artistIdx][0], x, y + 4);
+      ctx2d.fillText(ARTISTS[artistIdx].name[0], x, y + 4);
     }
   }
 
   // ── Confirmed checkmarks
   for (let c = 0; c < BEATS; c++) {
     if (!confirmed[c]) continue;
-    const ans = problem.notes[c];
-    const r = noteToRow(ans.noteIdx);
+    const r = noteToRow(problem.notes[c]);
     const x = LEFT_MARGIN + c * CELL_W + CELL_W - 10;
     const y = TOP_MARGIN + r * CELL_H + 12;
     ctx2d.fillStyle = '#34d399';
@@ -691,13 +686,13 @@ function tick(col) {
   updateBeatPips();
 
   // ── Layer B: Judge this beat
-  const ans = problem.notes[col];
-  const correctRow = noteToRow(ans.noteIdx);
-  const playerBall = playerGrid[col][correctRow];
+  const correctRow = noteToRow(problem.notes[col]);
+  const ballArtist = playerGrid[col][correctRow]; // -1이면 공 없음
+  const playerBall = ballArtist !== -1;
 
   if (playerBall) {
-    // 정답 위치에 공 있음 → 소리 재생
-    playNote(rowToNote(correctRow).freq, ans.artistIdx, 0.45);
+    // 정답 위치에 공 있음 → 그 공의 아티스트 음색으로 소리 재생
+    playNote(rowToNote(correctRow).freq, ballArtist, 0.45);
     if (!confirmed[col]) {
       confirmed[col] = true;
       updateScoreUI();
@@ -738,9 +733,8 @@ function tick(col) {
 
 function setStatusMsg(col) {
   const msg = document.getElementById('statusMsg');
-  const ans = problem.notes[col];
-  const correctRow = noteToRow(ans.noteIdx);
-  const playerBall = playerGrid[col][correctRow];
+  const correctRow = noteToRow(problem.notes[col]);
+  const playerBall = playerGrid[col][correctRow] !== -1;
 
   if (gamePhase === 'finishing') {
     msg.className = 'status-msg complete';
@@ -823,15 +817,25 @@ function buildBeatRow() {
   }
 }
 
-function buildArtistList() {
-  const el = document.getElementById('artistList');
+function buildArtistPicker() {
+  const el = document.getElementById('artistPicker');
   el.innerHTML = '';
-  ARTIST_COLORS.forEach((c, i) => {
-    el.innerHTML += `
-      <div class="artist-row">
-        <div class="artist-dot" style="background:${c};box-shadow:0 0 6px ${c}88;"></div>
-        <div class="artist-label">${ARTIST_NAMES[i]}</div>
+  ARTISTS.forEach((a, i) => {
+    const btn = document.createElement('button');
+    btn.className = 'artist-pick-btn' + (i === selectedArtist ? ' selected' : '');
+    btn.style.setProperty('--ac', a.color);
+    btn.innerHTML = `
+      <div class="apb-ball" style="background:${a.color};box-shadow:0 0 8px ${a.color}88;">${a.name[0]}</div>
+      <div class="apb-info">
+        <div class="apb-name" style="color:${a.color}">${a.name}</div>
+        <div class="apb-desc">${a.desc}</div>
       </div>`;
+    btn.addEventListener('click', () => {
+      selectedArtist = i;
+      buildArtistPicker();
+      render();
+    });
+    el.appendChild(btn);
   });
 }
 
@@ -840,10 +844,11 @@ function buildArtistList() {
 // ══════════════════════════════════════════════════════════
 function buildPreviewNotes() {
   const el = document.getElementById('previewNotes');
+  if (!el) return;
   el.innerHTML = '';
-  problem.notes.forEach((n, i) => {
-    const note = rowToNote(noteToRow(n.noteIdx));
-    const color = ARTIST_COLORS[n.artistIdx];
+  problem.notes.forEach((noteIdx, i) => {
+    const note = rowToNote(noteToRow(noteIdx));
+    const color = ARTISTS[selectedArtist].color;
     el.innerHTML += `
       <div class="preview-note">
         <div class="preview-ball" style="background:${color};box-shadow:0 0 8px ${color}88;">
@@ -856,10 +861,10 @@ function buildPreviewNotes() {
 
 function previewMelody() {
   const ctx = getAudio();
-  problem.notes.forEach((n, i) => {
-    const freq = rowToNote(noteToRow(n.noteIdx)).freq;
+  problem.notes.forEach((noteIdx, i) => {
+    const freq = rowToNote(noteToRow(noteIdx)).freq;
     const t = ctx.currentTime + i * (60 / problem.bpm);
-    playNote(freq, n.artistIdx, 0.4, t);
+    playNote(freq, selectedArtist, 0.4, t);
   });
 }
 
@@ -869,7 +874,7 @@ function previewMelody() {
 function loadProblem(idx) {
   problem    = PROBLEMS[idx % PROBLEMS.length];
   problemIdx = idx % PROBLEMS.length;
-  playerGrid = Array.from({length:BEATS}, () => new Array(ROWS_N).fill(false));
+  playerGrid = Array.from({length:BEATS}, () => new Array(ROWS_N).fill(-1));
   confirmed  = new Array(BEATS).fill(false);
   loopCount  = 0;
   completionLoopCount = 0;
@@ -889,7 +894,7 @@ function loadProblem(idx) {
   buildPreviewNotes();
   updateScoreUI();
   buildBeatRow();
-  buildArtistList();
+  buildArtistPicker();
   initCanvas();
   render();
 }
@@ -943,7 +948,7 @@ function spawnParticles() {
       vx: (Math.random() - 0.5) * 4,
       vy: -(Math.random() * 5 + 2),
       life: 1,
-      color: ARTIST_COLORS[Math.floor(Math.random() * 4)],
+      color: ARTISTS[Math.floor(Math.random() * ARTISTS.length)].color,
       r: Math.random() * 8 + 4,
     });
   }
